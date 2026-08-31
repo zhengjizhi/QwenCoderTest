@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>技能贪吃蛇</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+
+        .game-container {
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        .game-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        canvas {
+            border: 3px solid #00ff88;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.3);
+            background: rgba(0, 0, 0, 0.8);
+        }
+
+        .side-panel {
+            width: 250px;
+            color: white;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+        }
+
+        .score-display {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .score-display h2 {
+            font-size: 2em;
+            color: #00ff88;
+            text-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+        }
+
+        .skills-section {
+            margin-top: 20px;
+        }
+
+        .skill {
+            margin: 15px 0;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            border-left: 4px solid #666;
+            transition: all 0.3s ease;
+        }
+
+        .skill.active {
+            border-left-color: #00ff88;
+            background: rgba(0, 255, 136, 0.1);
+            transform: translateX(5px);
+        }
+
+        .skill.cooldown {
+            border-left-color: #ff4444;
+            opacity: 0.6;
+        }
+
+        .skill-name {
+            font-weight: bold;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .skill-key {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 2px 8px;
+            border-radius: 5px;
+            font-size: 0.8em;
+        }
+
+        .energy-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+
+        .energy-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00ff88, #00cc6a);
+            transition: width 0.3s ease;
+            border-radius: 4px;
+        }
+
+        .controls {
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            font-size: 0.9em;
+            line-height: 1.6;
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            color: white;
+            display: none;
+            z-index: 100;
+            border: 2px solid #00ff88;
+            box-shadow: 0 0 50px rgba(0, 255, 136, 0.5);
+        }
+
+        .game-over h2 {
+            color: #ff4444;
+            font-size: 2.5em;
+            margin-bottom: 20px;
+        }
+
+        .restart-btn {
+            background: linear-gradient(45deg, #00ff88, #00cc6a);
+            border: none;
+            padding: 15px 40px;
+            color: #1a1a2e;
+            font-weight: bold;
+            font-size: 1.2em;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 20px;
+        }
+
+        .restart-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.5);
+        }
+
+        .particle {
+            position: absolute;
+            pointer-events: none;
+            border-radius: 50%;
+            animation: particle-fade 1s ease-out forwards;
+        }
+
+        @keyframes particle-fade {
+            to {
+                opacity: 0;
+                transform: translate(var(--tx), var(--ty));
+            }
+        }
+
+        .powerup-indicator {
+            position: absolute;
+            color: white;
+            font-weight: bold;
+            font-size: 1.2em;
+            animation: float-up 1.5s ease-out forwards;
+            pointer-events: none;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+        }
+
+        @keyframes float-up {
+            to {
+                opacity: 0;
+                transform: translateY(-50px);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="game-panel">
+            <canvas id="gameCanvas" width="600" height="600"></canvas>
+        </div>
+        
+        <div class="side-panel">
+            <div class="score-display">
+                <h2 id="score">0</h2>
+                <p>得分</p>
+            </div>
+            
+            <div class="skills-section">
+                <h3>技能</h3>
+                
+                <div class="skill" id="skill-slow">
+                    <div class="skill-name">
+                        <span>⏰ 时间减缓</span>
+                        <span class="skill-key">Q</span>
+                    </div>
+                    <div class="energy-bar">
+                        <div class="energy-fill" id="energy-slow" style="width: 100%"></div>
+                    </div>
+                    <small>消耗: 30% | 持续: 5秒</small>
+                </div>
+                
+                <div class="skill" id="skill-wall">
+                    <div class="skill-name">
+                        <span>🌀 穿墙能力</span>
+                        <span class="skill-key">W</span>
+                    </div>
+                    <div class="energy-bar">
+                        <div class="energy-fill" id="energy-wall" style="width: 100%"></div>
+                    </div>
+                    <small>消耗: 25% | 持续: 8秒</small>
+                </div>
+                
+                <div class="skill" id="skill-double">
+                    <div class="skill-name">
+                        <span>✨ 双倍分数</span>
+                        <span class="skill-key">E</span>
+                    </div>
+                    <div class="energy-bar">
+                        <div class="energy-fill" id="energy-double" style="width: 100%"></div>
+                    </div>
+                    <small>消耗: 40% | 持续: 10秒</small>
+                </div>
+            </div>
+            
+            <div class="controls">
+                <strong>操作说明：</strong><br>
+                ↑↓←→ 或 WASD: 移动<br>
+                Q: 时间减缓<br>
+                W: 穿墙能力<br>
+                E: 双倍分数<br>
+                SPACE: 暂停/继续<br>
+                <br>
+                <strong>特殊道具：</strong><br>
+                🟡 能量球: 恢复技能能量<br>
+                🟣 紫色食物: 额外分数<br>
+                🔵 蓝色食物: 速度提升
+            </div>
+        </div>
+    </div>
+
+    <div class="game-over" id="gameOver">
+        <h2>游戏结束!</h2>
+        <p>最终得分: <span id="finalScore">0</span></p>
+        <button class="restart-btn" onclick="restartGame()">重新开始</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // 游戏配置
+        const gridSize = 20;
+        const gridWidth = canvas.width / gridSize;
+        const gridHeight = canvas.height / gridSize;
+        
+        // 游戏状态
+        let snake = [];
+        let direction = { x: 1, y: 0 };
+        let nextDirection = { x: 1, y: 0 };
+        let food = {};
+        let powerups = [];
+        let score = 0;
+        let gameSpeed = 150;
+        let gameLoop;
+        let isPaused = false;
+        let isGameOver = false;
+        
+        // 技能系统
+        const skills = {
+            slow: {
+                active: false,
+                energy: 100,
+                cooldown: 0,
+                duration: 5000,
+                cost: 30,
+                originalSpeed: 150
+            },
+            wall: {
+                active: false,
+                energy: 100,
+                cooldown: 0,
+                duration: 8000,
+                cost: 25
+            },
+            double: {
+                active: false,
+                energy: 100,
+                cooldown: 0,
+                duration: 10000,
+                cost: 40
+            }
+        };
+        
+        // 特殊食物类型
+        const foodTypes = {
+            normal: { color: '#ff4444', score: 10, effect: null },
+            purple: { color: '#aa44ff', score: 25, effect: 'bonus' },
+            blue: { color: '#44aaff', score: 15, effect: 'speed' }
+        };
+        
+        // 初始化游戏
+        function initGame() {
+            snake = [
+                { x: 5, y: 10 },
+                { x: 4, y: 10 },
+                { x: 3, y: 10 }
+            ];
+            direction = { x: 1, y: 0 };
+            nextDirection = { x: 1, y: 0 };
+            score = 0;
+            gameSpeed = 150;
+            isPaused = false;
+            isGameOver = false;
+            
+            // 重置技能
+            Object.keys(skills).forEach(key => {
+                skills[key].active = false;
+                skills[key].energy = 100;
+                skills[key].cooldown = 0;
+            });
+            
+            powerups = [];
+            spawnFood();
+            updateScore();
+            updateSkillUI();
+            
+            document.getElementById('gameOver').style.display = 'none';
+            
+            if (gameLoop) clearInterval(gameLoop);
+            gameLoop = setInterval(update, gameSpeed);
+        }
+        
+        // 生成食物
+        function spawnFood() {
+            const rand = Math.random();
+            let type = 'normal';
+            
+            if (rand < 0.1) {
+                type = 'purple';
+            } else if (rand < 0.25) {
+                type = 'blue';
+            }
+            
+            food = {
+                x: Math.floor(Math.random() * gridWidth),
+                y: Math.floor(Math.random() * gridHeight),
+                type: type
+            };
+            
+            // 确保食物不会生成在蛇身上
+            for (let segment of snake) {
+                if (segment.x === food.x && segment.y === food.y) {
+                    spawnFood();
+                    return;
+                }
+            }
+            
+            // 随机生成能量球
+            if (Math.random() < 0.03 && powerups.length < 2) {
+                powerups.push({
+                    x: Math.floor(Math.random() * gridWidth),
+                    y: Math.floor(Math.random() * gridHeight),
+                    type: 'energy'
+                });
+            }
+        }
+        
+        // 游戏更新
+        function update() {
+            if (isPaused || isGameOver) return;
+            
+            direction = nextDirection;
+            
+            const head = { 
+                x: snake[0].x + direction.x, 
+                y: snake[0].y + direction.y 
+            };
+            
+            // 穿墙技能处理
+            if (skills.wall.active) {
+                if (head.x < 0) head.x = gridWidth - 1;
+                if (head.x >= gridWidth) head.x = 0;
+                if (head.y < 0) head.y = gridHeight - 1;
+                if (head.y >= gridHeight) head.y = 0;
+            } else {
+                // 边界检测
+                if (head.x < 0 || head.x >= gridWidth || head.y < 0 || head.y >= gridHeight) {
+                    gameOver();
+                    return;
+                }
+            }
+            
+            // 自我碰撞检测
+            for (let segment of snake) {
+                if (head.x === segment.x && head.y === segment.y) {
+                    gameOver();
+                    return;
+                }
+            }
+            
+            snake.unshift(head);
+            
+            // 食物检测
+            if (head.x === food.x && head.y === food.y) {
+                const foodData = foodTypes[food.type];
+                let points = foodData.score;
+                
+                if (skills.double.active) {
+                    points *= 2;
+                    showFloatingText(`+${points}`, head.x, head.y, '#ffff00');
+                } else {
+                    showFloatingText(`+${points}`, head.x, head.y, '#ffffff');
+                }
+                
+                score += points;
+                
+                // 特殊效果
+                if (foodData.effect === 'speed') {
+                    gameSpeed = Math.max(80, gameSpeed - 10);
+                    clearInterval(gameLoop);
+                    gameLoop = setInterval(update, gameSpeed);
+                    showFloatingText('加速!', head.x, head.y, '#44aaff');
+                }
+                
+                createParticles(head.x, head.y, foodData.color);
+                spawnFood();
+                updateScore();
+            } else {
+                snake.pop();
+            }
+            
+            // 能量球检测
+            for (let i = powerups.length - 1; i >= 0; i--) {
+                if (head.x === powerups[i].x && head.y === powerups[i].y) {
+                    restoreEnergy();
+                    showFloatingText('能量恢复!', head.x, head.y, '#ffff00');
+                    powerups.splice(i, 1);
+                }
+            }
+            
+            // 技能持续时间检测
+            checkSkillTimers();
+            
+            draw();
+        }
+        
+        // 绘制游戏
+        function draw() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制网格
+            ctx.strokeStyle = 'rgba(0, 255, 136, 0.1)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= gridWidth; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * gridSize, 0);
+                ctx.lineTo(i * gridSize, canvas.height);
+                ctx.stroke();
+            }
+            for (let i = 0; i <= gridHeight; i++) {
+                ctx.beginPath();
+                ctx.moveTo(0, i * gridSize);
+                ctx.lineTo(canvas.width, i * gridSize);
+                ctx.stroke();
+            }
+            
+            // 绘制食物
+            const foodData = foodTypes[food.type];
+            ctx.fillStyle = foodData.color;
+            ctx.shadowColor = foodData.color;
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.arc(
+                food.x * gridSize + gridSize / 2,
+                food.y * gridSize + gridSize / 2,
+                gridSize / 2 - 2,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            
+            // 绘制能量球
+            powerups.forEach(powerup => {
+                ctx.fillStyle = '#ffff00';
+                ctx.shadowColor = '#ffff00';
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(
+                    powerup.x * gridSize + gridSize / 2,
+                    powerup.y * gridSize + gridSize / 2,
+                    gridSize / 3,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            });
+            
+            // 绘制蛇
+            snake.forEach((segment, index) => {
+                const gradient = ctx.createRadialGradient(
+                    segment.x * gridSize + gridSize / 2,
+                    segment.y * gridSize + gridSize / 2,
+                    0,
+                    segment.x * gridSize + gridSize / 2,
+                    segment.y * gridSize + gridSize / 2,
+                    gridSize / 2
+                );
+                
+                if (index === 0) {
+                    // 蛇头
+                    gradient.addColorStop(0, '#00ff88');
+                    gradient.addColorStop(1, '#00cc6a');
+                    ctx.shadowColor = '#00ff88';
+                    ctx.shadowBlur = 10;
+                } else {
+                    // 蛇身
+                    const intensity = 1 - (index / snake.length) * 0.5;
+                    gradient.addColorStop(0, `rgba(0, ${Math.floor(255 * intensity)}, ${Math.floor(136 * intensity)}, 1)`);
+                    gradient.addColorStop(1, `rgba(0, ${Math.floor(204 * intensity)}, ${Math.floor(106 * intensity)}, 1)`);
+                    ctx.shadowBlur = 0;
+                }
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.roundRect(
+                    segment.x * gridSize + 1,
+                    segment.y * gridSize + 1,
+                    gridSize - 2,
+                    gridSize - 2,
+                    5
+                );
+                ctx.fill();
+            });
+            
+            ctx.shadowBlur = 0;
+            
+            // 技能激活效果
+            if (skills.slow.active) {
+                ctx.fillStyle = 'rgba(0, 100, 255, 0.1)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+            
+            if (skills.wall.active) {
+                ctx.strokeStyle = 'rgba(170, 68, 255, 0.3)';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(5, 5, canvas.width - 10, canvas.height - 10);
+            }
+            
+            if (skills.double.active) {
+                ctx.fillStyle = 'rgba(255, 215, 0, 0.1)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+        
+        // 创建粒子效果
+        function createParticles(x, y, color) {
+            const centerX = x * gridSize + gridSize / 2;
+            const centerY = y * gridSize + gridSize / 2;
+            
+            for (let i = 0; i < 8; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                particle.style.left = centerX + 'px';
+                particle.style.top = centerY + 'px';
+                particle.style.width = '6px';
+                particle.style.height = '6px';
+                particle.style.background = color;
+                
+                const angle = (i / 8) * Math.PI * 2;
+                const distance = 30 + Math.random() * 20;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                
+                particle.style.setProperty('--tx', tx + 'px');
+                particle.style.setProperty('--ty', ty + 'px');
+                
+                document.body.appendChild(particle);
+                
+                setTimeout(() => {
+                    particle.remove();
+                }, 1000);
+            }
+        }
+        
+        // 显示浮动文字
+        function showFloatingText(text, x, y, color) {
+            const floating = document.createElement('div');
+            floating.className = 'powerup-indicator';
+            floating.textContent = text;
+            floating.style.left = (x * gridSize + gridSize / 2) + 'px';
+            floating.style.top = (y * gridSize) + 'px';
+            floating.style.color = color;
+            
+            document.body.appendChild(floating);
+            
+            setTimeout(() => {
+                floating.remove();
+            }, 1500);
+        }
+        
+        // 恢复能量
+        function restoreEnergy() {
+            Object.keys(skills).forEach(key => {
+                skills[key].energy = Math.min(100, skills[key].energy + 25);
+            });
+            updateSkillUI();
+        }
+        
+        // 激活技能
+        function activateSkill(skillName) {
+            const skill = skills[skillName];
+            
+            if (skill.active || skill.energy < skill.cost || skill.cooldown > 0) {
+                return;
+            }
+            
+            skill.active = true;
+            skill.energy -= skill.cost;
+            
+            // 设置持续时间
+            setTimeout(() => {
+                skill.active = false;
+                skill.cooldown = skill.duration; // 冷却时间等于持续时间
+            }, skill.duration);
+            
+            updateSkillUI();
+            
+            // 技能特效
+            if (skillName === 'slow') {
+                gameSpeed = 300; // 减速
+                clearInterval(gameLoop);
+                gameLoop = setInterval(update, gameSpeed);
+            }
+        }
+        
+        // 检查技能计时器
+        function checkSkillTimers() {
+            Object.keys(skills).forEach(key => {
+                const skill = skills[key];
+                
+                if (skill.cooldown > 0) {
+                    skill.cooldown -= gameSpeed;
+                    if (skill.cooldown < 0) skill.cooldown = 0;
+                }
+                
+                // 能量自然恢复
+                if (!skill.active && skill.energy < 100) {
+                    skill.energy += 0.05;
+                    if (skill.energy > 100) skill.energy = 100;
+                }
+            });
+            
+            updateSkillUI();
+        }
+        
+        // 更新技能UI
+        function updateSkillUI() {
+            Object.keys(skills).forEach(key => {
+                const skill = skills[key];
+                const element = document.getElementById(`skill-${key}`);
+                const energyBar = document.getElementById(`energy-${key}`);
+                
+                energyBar.style.width = skill.energy + '%';
+                
+                if (skill.active) {
+                    element.classList.add('active');
+                    element.classList.remove('cooldown');
+                } else if (skill.cooldown > 0) {
+                    element.classList.add('cooldown');
+                    element.classList.remove('active');
+                } else {
+                    element.classList.remove('active', 'cooldown');
+                }
+            });
+        }
+        
+        // 更新分数
+        function updateScore() {
+            document.getElementById('score').textContent = score;
+        }
+        
+        // 游戏结束
+        function gameOver() {
+            isGameOver = true;
+            clearInterval(gameLoop);
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOver').style.display = 'block';
+        }
+        
+        // 重新开始游戏
+        function restartGame() {
+            initGame();
+        }
+        
+        // 键盘控制
+        document.addEventListener('keydown', (e) => {
+            if (isGameOver) return;
+            
+            switch(e.key.toLowerCase()) {
+                case 'arrowup':
+                case 'w':
+                    if (direction.y !== 1) nextDirection = { x: 0, y: -1 };
+                    break;
+                case 'arrowdown':
+                case 's':
+                    if (direction.y !== -1) nextDirection = { x: 0, y: 1 };
+                    break;
+                case 'arrowleft':
+                case 'a':
+                    if (direction.x !== 1) nextDirection = { x: -1, y: 0 };
+                    break;
+                case 'arrowright':
+                case 'd':
+                    if (direction.x !== -1) nextDirection = { x: 1, y: 0 };
+                    break;
+                case 'q':
+                    activateSkill('slow');
+                    break;
+                case 'w':
+                    activateSkill('wall');
+                    break;
+                case 'e':
+                    activateSkill('double');
+                    break;
+                case ' ':
+                    isPaused = !isPaused;
+                    if (!isPaused) {
+                        gameLoop = setInterval(update, gameSpeed);
+                    } else {
+                        clearInterval(gameLoop);
+                    }
+                    break;
+            }
+        });
+        
+        // 启动游戏
+        initGame();
+    </script>
+</body>
+</html>
